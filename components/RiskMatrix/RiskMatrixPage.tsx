@@ -8,12 +8,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-type RiskScenario = {
-  id: number;
-  name: string;
-  impact: number;
-  likelihood: number;
-};
+import { useScenarioSets } from "./ScenarioSetsContext";
+import type { RiskScenario } from "./scenario-types";
 
 type RiskLevel = "Low" | "Medium" | "High";
 
@@ -102,8 +98,12 @@ function RiskBadge({ level }: { level: RiskLevel }) {
 }
 
 export default function RiskMatrixPage() {
-  const [scenarios, setScenarios] = useState<RiskScenario[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const {
+    scenarios,
+    setScenarios,
+    selectedScenarioId: selectedId,
+    setSelectedScenarioId: setSelectedId,
+  } = useScenarioSets();
   const [isAdding, setIsAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newImpact, setNewImpact] = useState(3);
@@ -113,7 +113,6 @@ export default function RiskMatrixPage() {
   const [nameDraft, setNameDraft] = useState("");
   const [nameError, setNameError] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
-  const [nextId, setNextId] = useState(1);
 
   const selectedScenario = scenarios.find(
     (scenario) => scenario.id === selectedId,
@@ -173,14 +172,15 @@ export default function RiskMatrixPage() {
     }
 
     const scenario = {
-      id: nextId,
+      id:
+        scenarios.reduce((maxId, current) => Math.max(maxId, current.id), 0) +
+        1,
       name,
       impact: newImpact,
       likelihood: newLikelihood,
     };
     setScenarios((current) => [...current, scenario]);
     setSelectedId(scenario.id);
-    setNextId((current) => current + 1);
     setNewName("");
     setNewImpact(3);
     setNewLikelihood(2);
