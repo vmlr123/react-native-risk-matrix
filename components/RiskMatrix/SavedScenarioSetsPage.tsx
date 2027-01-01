@@ -1,10 +1,26 @@
 import { router } from "expo-router";
-import { useState } from "react";
-import { FlatList, Pressable, Text, TextInput, View } from "react-native";
+import { useMemo, useState } from "react";
+import {
+  FlatList,
+  Pressable,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ScenarioExportActions from "./ScenarioExportActions";
 import { useScenarioSets } from "./ScenarioSetsContext";
 import type { SavedScenarioSet } from "./scenario-types";
+
+type SortMode = "newest" | "oldest" | "name";
+
+const SORT_OPTIONS: { value: SortMode; label: string }[] = [
+  { value: "newest", label: "Newest" },
+  { value: "oldest", label: "Oldest" },
+  { value: "name", label: "Name A–Z" },
+];
 
 export default function SavedScenarioSetsPage() {
   const {
@@ -22,6 +38,34 @@ export default function SavedScenarioSetsPage() {
   const [setName, setSetName] = useState("");
   const [nameError, setNameError] = useState("");
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortMode, setSortMode] = useState<SortMode>("newest");
+  const { width } = useWindowDimensions();
+  const columnCount = width >= 768 ? 2 : 1;
+  const visibleSets = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return savedSets
+      .filter((savedSet) => {
+        if (!query) return true;
+        const searchableText = [
+          savedSet.name,
+          ...savedSet.scenarios.map((scenario) => scenario.name),
+        ]
+          .join(" ")
+          .toLowerCase();
+        return searchableText.includes(query);
+      })
+      .sort((left, right) => {
+        if (sortMode === "name") {
+          return left.name.localeCompare(right.name, undefined, {
+            sensitivity: "base",
+          });
+        }
+        const dateDifference =
+          Date.parse(left.savedAt) - Date.parse(right.savedAt);
+        return sortMode === "newest" ? -dateDifference : dateDifference;
+      });
+  }, [savedSets, searchQuery, sortMode]);
 
   async function handleSaveSet() {
     const name = setName.trim();
@@ -51,7 +95,7 @@ export default function SavedScenarioSetsPage() {
   }
 
   const header = (
-    <View className="mb-5 w-full max-w-2xl self-center">
+    <View className="mb-5 w-full max-w-5xl self-center">
       <Text className="mb-2 text-xs font-extrabold uppercase tracking-[3px] text-emerald-700">
         Local library
       </Text>
@@ -137,6 +181,43 @@ export default function SavedScenarioSetsPage() {
         </View>
       ) : null}
 
+      {savedSets.length > 0 ? (
+        <View className="mt-6 gap-3">
+          <TextInput
+            accessibilityLabel="Filter saved sets by set or scenario name"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholder="Search saved sets or scenarios"
+            placeholderTextColor="#94a3b8"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900"
+          />
+          <View className="flex-row flex-wrap gap-2">
+            {SORT_OPTIONS.map((option) => {
+              const selected = sortMode === option.value;
+              return (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setSortMode(option.value)}
+                  className={`rounded-full px-4 py-2 ${
+                    selected ? "bg-slate-900" : "bg-white"
+                  }`}
+                >
+                  <Text
+                    className={`text-sm font-bold ${
+                      selected ? "text-white" : "text-slate-600"
+                    }`}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ) : null}
+
       <View className="mb-2 mt-7">
         <Text className="text-xl font-extrabold text-slate-950">
           Your saved sets
@@ -144,9 +225,9 @@ export default function SavedScenarioSetsPage() {
         <Text className="mt-1 text-sm text-slate-500">
           {isLoading
             ? "Loading saved sets..."
-            : `${savedSets.length} ${
-                savedSets.length === 1 ? "set" : "sets"
-              } stored on this device.`}
+            : savedSets.length === 0
+              ? "0 sets stored on this device."
+              : `${visibleSets.length} of ${savedSets.length} sets shown.`}
         </Text>
       </View>
     </View>
@@ -155,17 +236,24 @@ export default function SavedScenarioSetsPage() {
   return (
     <SafeAreaView className="flex-1 bg-slate-50">
       <FlatList
-        data={savedSets}
+        key={columnCount}
+        data={visibleSets}
+        numColumns={columnCount}
+        columnWrapperStyle={columnCount === 2 ? { gap: 12 } : undefined}
         keyExtractor={(set) => set.id}
         ListHeaderComponent={header}
         ListEmptyComponent={
           !isLoading && isReady ? (
-            <View className="w-full max-w-2xl self-center rounded-2xl border border-dashed border-slate-200 bg-white p-5">
+            <View className="w-full max-w-5xl self-center rounded-2xl border border-dashed border-slate-200 bg-white p-5">
               <Text className="font-bold text-slate-800">
-                No saved sets yet
+                {savedSets.length === 0
+                  ? "No saved sets yet"
+                  : "No matching saved sets"}
               </Text>
               <Text className="mt-1 text-sm text-slate-500">
-                Save your current matrix to keep a reusable snapshot.
+                {savedSets.length === 0
+                  ? "Save your current matrix to keep a reusable snapshot."
+                  : "Try a different search term or sort order."}
               </Text>
             </View>
           ) : undefined
@@ -178,7 +266,11 @@ export default function SavedScenarioSetsPage() {
         }}
         keyboardShouldPersistTaps="handled"
         renderItem={({ item: savedSet }: { item: SavedScenarioSet }) => (
-          <View className="mb-3 w-full max-w-2xl self-center rounded-2xl border border-slate-100 bg-white p-4">
+          <View
+            className={`mb-3 rounded-2xl border border-slate-100 bg-white p-4 ${
+              columnCount === 1 ? "w-full max-w-3xl self-center" : "flex-1"
+            }`}
+          >
             <Text className="text-base font-extrabold text-slate-950">
               {savedSet.name}
             </Text>
@@ -235,6 +327,10 @@ export default function SavedScenarioSetsPage() {
                 </Pressable>
               </View>
             )}
+            <ScenarioExportActions
+              title={savedSet.name}
+              scenarios={savedSet.scenarios}
+            />
           </View>
         )}
       />

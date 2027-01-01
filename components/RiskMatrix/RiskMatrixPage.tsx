@@ -1,40 +1,18 @@
 import { useState } from "react";
-import {
-  FlatList,
-  Pressable,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import ScenarioExportActions from "./ScenarioExportActions";
 import { useScenarioSets } from "./ScenarioSetsContext";
+import {
+  getRiskLevel,
+  RISK_LEVEL_BACKGROUND_COLORS,
+  RISK_LEVEL_COLORS,
+  type RiskLevel,
+} from "./scenario-risk";
 import type { RiskScenario } from "./scenario-types";
 
-type RiskLevel = "Low" | "Medium" | "High";
-
 const LEVELS = ["Very low", "Low", "Medium", "High", "Very high"];
-
-const LEVEL_COLORS: Record<RiskLevel, string> = {
-  Low: "#16845b",
-  Medium: "#b45309",
-  High: "#b42318",
-};
-
-function getRiskLevel(impact: number, likelihood: number): RiskLevel {
-  if (likelihood === 1) {
-    return impact === 5 ? "Medium" : "Low";
-  }
-  if (likelihood === 2) {
-    if (impact === 5) return "High";
-    return impact >= 3 ? "Medium" : "Low";
-  }
-  if (likelihood >= 3) {
-    if (impact >= 4 || (likelihood === 5 && impact >= 3)) return "High";
-    return impact >= 2 ? "Medium" : "Low";
-  }
-  return "Low";
-}
 
 function LevelPicker({
   label,
@@ -85,11 +63,11 @@ function RiskBadge({ level }: { level: RiskLevel }) {
   return (
     <View
       className="rounded-full px-3 py-1"
-      style={{ backgroundColor: `${LEVEL_COLORS[level]}18` }}
+      style={{ backgroundColor: `${RISK_LEVEL_COLORS[level]}18` }}
     >
       <Text
         className="text-xs font-extrabold uppercase tracking-wider"
-        style={{ color: LEVEL_COLORS[level] }}
+        style={{ color: RISK_LEVEL_COLORS[level] }}
       >
         {level} risk
       </Text>
@@ -191,7 +169,7 @@ export default function RiskMatrixPage() {
   }
 
   const header = (
-    <View className="w-full max-w-2xl self-center">
+    <View className="w-full max-w-4xl self-center">
       <View className="mb-6 flex-row items-start justify-between gap-4">
         <View className="flex-1">
           <Text className="mb-2 text-xs font-extrabold uppercase tracking-[3px] text-emerald-700">
@@ -250,7 +228,7 @@ export default function RiskMatrixPage() {
               <View key={level} className="items-center gap-1">
                 <View
                   className="h-2.5 w-2.5 rounded-full"
-                  style={{ backgroundColor: LEVEL_COLORS[level] }}
+                  style={{ backgroundColor: RISK_LEVEL_COLORS[level] }}
                 />
                 <Text className="text-[9px] font-bold text-slate-500">
                   {level}
@@ -264,7 +242,10 @@ export default function RiskMatrixPage() {
           Likelihood
         </Text>
         {[5, 4, 3, 2, 1].map((likelihood) => (
-          <View key={likelihood} className="mb-1.5 flex-row items-center gap-1.5">
+          <View
+            key={likelihood}
+            className="mb-1.5 flex-row items-center gap-1.5"
+          >
             <Text className="w-5 text-center text-xs font-bold text-slate-500">
               {likelihood}
             </Text>
@@ -300,12 +281,7 @@ export default function RiskMatrixPage() {
                     }}
                     className="aspect-square flex-1 items-center justify-center rounded-xl border p-1"
                     style={{
-                      backgroundColor:
-                        cellLevel === "Low"
-                          ? "#e8f5ed"
-                          : cellLevel === "Medium"
-                            ? "#fff3d6"
-                            : "#fee8e6",
+                      backgroundColor: RISK_LEVEL_BACKGROUND_COLORS[cellLevel],
                       borderColor: isSelected ? "#0f172a" : "transparent",
                       borderWidth: isSelected ? 2 : 1,
                     }}
@@ -440,7 +416,9 @@ export default function RiskMatrixPage() {
                   onPress={() => setPendingDeleteId(null)}
                   className="flex-1 items-center rounded-xl border border-red-200 bg-white px-3 py-3"
                 >
-                  <Text className="font-bold text-slate-600">Keep scenario</Text>
+                  <Text className="font-bold text-slate-600">
+                    Keep scenario
+                  </Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -504,7 +482,9 @@ export default function RiskMatrixPage() {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={isAdding ? "Cancel adding scenario" : "Add scenario"}
+          accessibilityLabel={
+            isAdding ? "Cancel adding scenario" : "Add scenario"
+          }
           onPress={() => {
             setIsAdding((current) => !current);
             setFormError("");
@@ -516,6 +496,8 @@ export default function RiskMatrixPage() {
           </Text>
         </Pressable>
       </View>
+
+      <ScenarioExportActions title="Risk matrix" scenarios={scenarios} />
 
       {isAdding && (
         <View className="mb-4 gap-4 rounded-3xl border border-emerald-100 bg-emerald-50 p-5">
@@ -537,7 +519,10 @@ export default function RiskMatrixPage() {
             className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-base text-slate-900"
           />
           {formError ? (
-            <Text accessibilityRole="alert" className="text-sm font-semibold text-red-700">
+            <Text
+              accessibilityRole="alert"
+              className="text-sm font-semibold text-red-700"
+            >
               {formError}
             </Text>
           ) : null}
@@ -578,7 +563,7 @@ export default function RiskMatrixPage() {
         keyExtractor={(scenario) => String(scenario.id)}
         ListHeaderComponent={header}
         ListEmptyComponent={
-          <View className="w-full max-w-2xl self-center rounded-2xl border border-dashed border-slate-200 bg-white p-5">
+          <View className="w-full max-w-4xl self-center rounded-2xl border border-dashed border-slate-200 bg-white p-5">
             <Text className="font-bold text-slate-800">No scenarios yet</Text>
             <Text className="mt-1 text-sm text-slate-500">
               Add a scenario to begin assessing risk.
@@ -607,11 +592,11 @@ export default function RiskMatrixPage() {
             >
               <View
                 className="h-10 w-10 items-center justify-center rounded-xl"
-                style={{ backgroundColor: `${LEVEL_COLORS[level]}18` }}
+                style={{ backgroundColor: `${RISK_LEVEL_COLORS[level]}18` }}
               >
                 <Text
                   className="text-sm font-extrabold"
-                  style={{ color: LEVEL_COLORS[level] }}
+                  style={{ color: RISK_LEVEL_COLORS[level] }}
                 >
                   {scenario.id}
                 </Text>
