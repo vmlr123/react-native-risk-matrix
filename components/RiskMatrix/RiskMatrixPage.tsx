@@ -18,18 +18,6 @@ type RiskScenario = {
 type RiskLevel = "Low" | "Medium" | "High";
 
 const LEVELS = ["Very low", "Low", "Medium", "High", "Very high"];
-const DEFAULT_SCENARIOS: RiskScenario[] = [
-  { id: 1, name: "Critical equipment failure", impact: 4, likelihood: 2 },
-  { id: 2, name: "Minor process delay", impact: 3, likelihood: 1 },
-  { id: 3, name: "Worker safety incident", impact: 5, likelihood: 3 },
-  { id: 4, name: "Quality deviation", impact: 1, likelihood: 2 },
-  { id: 5, name: "Unplanned equipment downtime", impact: 4, likelihood: 4 },
-  { id: 6, name: "Chemical spill", impact: 5, likelihood: 2 },
-  { id: 7, name: "Ergonomic strain", impact: 2, likelihood: 4 },
-  { id: 8, name: "Supplier delivery delay", impact: 3, likelihood: 3 },
-  { id: 9, name: "Sensor or data failure", impact: 3, likelihood: 2 },
-  { id: 10, name: "Environmental release", impact: 5, likelihood: 1 },
-];
 
 const LEVEL_COLORS: Record<RiskLevel, string> = {
   Low: "#16845b",
@@ -114,17 +102,22 @@ function RiskBadge({ level }: { level: RiskLevel }) {
 }
 
 export default function RiskMatrixPage() {
-  const [scenarios, setScenarios] = useState(DEFAULT_SCENARIOS);
-  const [selectedId, setSelectedId] = useState(1);
+  const [scenarios, setScenarios] = useState<RiskScenario[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [newImpact, setNewImpact] = useState(3);
   const [newLikelihood, setNewLikelihood] = useState(2);
   const [formError, setFormError] = useState("");
-  const [nextId, setNextId] = useState(DEFAULT_SCENARIOS.length + 1);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [nextId, setNextId] = useState(1);
 
-  const selectedScenario =
-    scenarios.find((scenario) => scenario.id === selectedId) ?? scenarios[0];
+  const selectedScenario = scenarios.find(
+    (scenario) => scenario.id === selectedId,
+  );
   const riskCounts = scenarios.reduce(
     (counts, scenario) => {
       counts[getRiskLevel(scenario.impact, scenario.likelihood)] += 1;
@@ -139,6 +132,37 @@ export default function RiskMatrixPage() {
         scenario.id === id ? { ...scenario, ...changes } : scenario,
       ),
     );
+  }
+
+  function selectScenario(id: number) {
+    setSelectedId(id);
+    setIsEditingName(false);
+    setNameError("");
+    setPendingDeleteId(null);
+  }
+
+  function saveScenarioName() {
+    if (!selectedScenario) return;
+    const name = nameDraft.trim();
+    if (!name) {
+      setNameError("Enter a name for this scenario.");
+      return;
+    }
+
+    updateScenario(selectedScenario.id, { name });
+    setIsEditingName(false);
+    setNameError("");
+  }
+
+  function removeScenario(id: number) {
+    const remaining = scenarios.filter((scenario) => scenario.id !== id);
+    setScenarios(remaining);
+    if (selectedId === id) {
+      setSelectedId(remaining[0]?.id ?? null);
+    }
+    setPendingDeleteId(null);
+    setIsEditingName(false);
+    setNameError("");
   }
 
   function addScenario() {
@@ -162,15 +186,8 @@ export default function RiskMatrixPage() {
     setNewLikelihood(2);
     setFormError("");
     setIsAdding(false);
-  }
-
-  function resetScenarios() {
-    setScenarios(DEFAULT_SCENARIOS);
-    setSelectedId(1);
-    setNextId(DEFAULT_SCENARIOS.length + 1);
-    setIsAdding(false);
-    setNewName("");
-    setFormError("");
+    setIsEditingName(false);
+    setPendingDeleteId(null);
   }
 
   const header = (
@@ -187,13 +204,6 @@ export default function RiskMatrixPage() {
             Map impact and likelihood to see where attention is needed.
           </Text>
         </View>
-        <Pressable
-          accessibilityRole="button"
-          onPress={resetScenarios}
-          className="mt-1 rounded-xl border border-slate-200 bg-white px-3 py-2"
-        >
-          <Text className="text-sm font-bold text-slate-600">Reset</Text>
-        </Pressable>
       </View>
 
       <View className="mb-5 flex-row gap-3">
@@ -230,7 +240,9 @@ export default function RiskMatrixPage() {
               Exposure map
             </Text>
             <Text className="mt-1 text-sm text-slate-500">
-              Tap a cell to move the selected scenario.
+              {selectedScenario
+                ? "Tap a cell to move the selected scenario."
+                : "Add a scenario to start mapping risk."}
             </Text>
           </View>
           <View className="flex-row gap-2">
@@ -272,10 +284,20 @@ export default function RiskMatrixPage() {
                     key={impact}
                     accessibilityRole="button"
                     accessibilityLabel={`Impact ${LEVELS[impact - 1]}, likelihood ${LEVELS[likelihood - 1]}, ${cellScenarios.length} scenarios`}
-                    accessibilityHint="Move the selected scenario to this cell"
-                    onPress={() =>
-                      updateScenario(selectedId, { impact, likelihood })
+                    accessibilityHint={
+                      selectedScenario
+                        ? "Move the selected scenario to this cell"
+                        : "Add a scenario first"
                     }
+                    disabled={!selectedScenario}
+                    onPress={() => {
+                      if (selectedScenario) {
+                        updateScenario(selectedScenario.id, {
+                          impact,
+                          likelihood,
+                        });
+                      }
+                    }}
                     className="aspect-square flex-1 items-center justify-center rounded-xl border p-1"
                     style={{
                       backgroundColor:
@@ -341,14 +363,31 @@ export default function RiskMatrixPage() {
 
       {selectedScenario && (
         <View className="mb-5 rounded-3xl border border-slate-100 bg-white p-5">
-          <View className="mb-5 flex-row items-center justify-between gap-3">
+          <View className="mb-4 flex-row items-center justify-between gap-3">
             <View className="flex-1">
               <Text className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Selected scenario {selectedScenario.id}
               </Text>
-              <Text className="mt-1 text-lg font-extrabold text-slate-950">
-                {selectedScenario.name}
-              </Text>
+              {isEditingName ? (
+                <TextInput
+                  accessibilityLabel="Edit scenario name"
+                  value={nameDraft}
+                  onChangeText={(value) => {
+                    setNameDraft(value);
+                    if (nameError) setNameError("");
+                  }}
+                  onSubmitEditing={saveScenarioName}
+                  returnKeyType="done"
+                  maxLength={80}
+                  placeholder="Scenario name"
+                  placeholderTextColor="#94a3b8"
+                  className="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-900"
+                />
+              ) : (
+                <Text className="mt-1 text-lg font-extrabold text-slate-950">
+                  {selectedScenario.name}
+                </Text>
+              )}
             </View>
             <RiskBadge
               level={getRiskLevel(
@@ -357,6 +396,84 @@ export default function RiskMatrixPage() {
               )}
             />
           </View>
+          {isEditingName ? (
+            <View className="mb-5">
+              {nameError ? (
+                <Text
+                  accessibilityRole="alert"
+                  className="mb-3 text-sm font-semibold text-red-700"
+                >
+                  {nameError}
+                </Text>
+              ) : null}
+              <View className="flex-row gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setIsEditingName(false);
+                    setNameError("");
+                  }}
+                  className="flex-1 items-center rounded-xl border border-slate-200 px-3 py-3"
+                >
+                  <Text className="font-bold text-slate-600">Cancel</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={saveScenarioName}
+                  className="flex-1 items-center rounded-xl bg-slate-900 px-3 py-3"
+                >
+                  <Text className="font-bold text-white">Save name</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : pendingDeleteId === selectedScenario.id ? (
+            <View className="mb-5 rounded-2xl border border-red-100 bg-red-50 p-4">
+              <Text className="font-bold text-red-900">
+                Remove “{selectedScenario.name}”?
+              </Text>
+              <Text className="mt-1 text-sm text-red-700">
+                This scenario will be removed from the matrix.
+              </Text>
+              <View className="mt-3 flex-row gap-2">
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setPendingDeleteId(null)}
+                  className="flex-1 items-center rounded-xl border border-red-200 bg-white px-3 py-3"
+                >
+                  <Text className="font-bold text-slate-600">Keep scenario</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => removeScenario(selectedScenario.id)}
+                  className="flex-1 items-center rounded-xl bg-red-700 px-3 py-3"
+                >
+                  <Text className="font-bold text-white">Remove</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <View className="mb-5 flex-row gap-2">
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  setNameDraft(selectedScenario.name);
+                  setNameError("");
+                  setIsEditingName(true);
+                  setPendingDeleteId(null);
+                }}
+                className="flex-1 items-center rounded-xl border border-slate-200 px-3 py-3"
+              >
+                <Text className="font-bold text-slate-600">Rename</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPendingDeleteId(selectedScenario.id)}
+                className="flex-1 items-center rounded-xl border border-red-200 bg-red-50 px-3 py-3"
+              >
+                <Text className="font-bold text-red-700">Remove</Text>
+              </Pressable>
+            </View>
+          )}
           <View className="gap-5">
             <LevelPicker
               label="Impact"
@@ -460,6 +577,14 @@ export default function RiskMatrixPage() {
         }}
         keyExtractor={(scenario) => String(scenario.id)}
         ListHeaderComponent={header}
+        ListEmptyComponent={
+          <View className="w-full max-w-2xl self-center rounded-2xl border border-dashed border-slate-200 bg-white p-5">
+            <Text className="font-bold text-slate-800">No scenarios yet</Text>
+            <Text className="mt-1 text-sm text-slate-500">
+              Add a scenario to begin assessing risk.
+            </Text>
+          </View>
+        }
         contentContainerStyle={{
           paddingHorizontal: 16,
           paddingTop: 16,
@@ -473,7 +598,7 @@ export default function RiskMatrixPage() {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ selected }}
-              onPress={() => setSelectedId(scenario.id)}
+              onPress={() => selectScenario(scenario.id)}
               className={`mb-2 flex-row items-center gap-3 rounded-2xl border p-4 ${
                 selected
                   ? "border-slate-900 bg-white"
